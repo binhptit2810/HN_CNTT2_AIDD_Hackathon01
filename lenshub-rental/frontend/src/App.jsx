@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { createRental, fetchDevices, fetchHealth, fetchRentals, pickUpRental } from "./api/rentalsApi";
 import ExtensionDialog, { canExtend } from "./ExtensionDialog";
+import ReturnDialog from "./ReturnDialog";
+import ReturnReport from "./ReturnReport";
 
 const INITIAL_FORM = {
   deviceId: "",
@@ -30,6 +32,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [pickingUp, setPickingUp] = useState(null);
   const [extension, setExtension] = useState(null);
+  const [returnOrder, setReturnOrder] = useState(null);
   const [banner, setBanner] = useState(null);
 
   useEffect(() => {
@@ -107,6 +110,8 @@ export default function App() {
 
       {banner && <div role="status" className={`banner ${banner.type}`}>{banner.text}</div>}
 
+      {today !== "..." && <ReturnReport today={today} revision={revision} money={money} />}
+
       <div className="card">
         <h3>Tạo đơn thuê</h3>
         <form className="form-grid" onSubmit={handleCreate}>
@@ -183,6 +188,17 @@ export default function App() {
                         {pickingUp === rental.id ? "Đang nhận…" : "Nhận máy"}
                       </button>
                     )}
+                    {rental.status === "PICKED_UP" && (
+                      <button type="button" className="return-button" disabled={today === "..."}
+                        onClick={() => setReturnOrder(rental)}>
+                        Trả máy
+                      </button>
+                    )}
+                    {rental.status === "RETURNED" && (
+                      <button type="button" className="secondary settlement-button" onClick={() => setReturnOrder(rental)}>
+                        Quyết toán
+                      </button>
+                    )}
                     {canExtend(rental, today) && (
                       <button type="button" onClick={() => setExtension({ id: rental.id, edit: true })}>
                         Gia hạn
@@ -205,6 +221,18 @@ export default function App() {
           money={money}
           onClose={() => setExtension(null)}
           onExtended={() => setRevision((value) => value + 1)}
+        />
+      )}
+      {returnOrder && (
+        <ReturnDialog
+          rental={returnOrder}
+          today={today}
+          money={money}
+          onClose={() => setReturnOrder(null)}
+          onReturned={(updated) => {
+            setReturnOrder(updated);
+            setRevision((value) => value + 1);
+          }}
         />
       )}
     </div>

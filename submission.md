@@ -107,15 +107,59 @@ FROM extension_logs WHERE rental_id = 1 ORDER BY id;
 
 ## 4. Bằng chứng chạy thật – mục 4.3 (Trả máy và báo cáo)
 
-Ghi các ca: trả trễ 1–2 ngày, trả trễ từ 3 ngày, phí trễ chạm trần cọc, có phí hư hỏng, phí hư hỏng sai, trả đơn chưa nhận máy, trả sớm (theo quyết định của bạn), báo cáo một khoảng ngày, báo cáo sai tham số.
+Chạy với Java 17, Gradle Wrapper 8.10.2 và MySQL 8.0.40 thử nghiệm riêng. Bắt đầu từ 20 đơn của `database/init.sql`. `GET /api/health` trả `today=2026-12-21`. Các lần gọi dưới đây thực hiện theo thứ tự, không nạp lại dữ liệu giữa các ca.
 
-```shell
-(Lệnh hoặc thao tác đã chạy)
+### Báo cáo trước khi trả thêm máy
+
+Gọi `GET /api/reports/returns?from=2026-12-01&to=2026-12-21` rồi đổi hai tham số để kiểm tra biên. Cả ba khoảng hợp lệ trả HTTP 200 và hiển thị cùng kết quả trên React.
+
+| `from` | `to` | Đã trả | Trễ | Tỷ lệ trễ | Doanh thu (VND) |
+|---|---|---:|---:|---:|---:|
+| 2026-12-01 | 2026-12-21 | 5 | 3 | 60% | 4.280.000 |
+| 2026-12-18 | 2026-12-18 | 1 | 1 | 100% | 680.000 |
+| 2026-12-21 | 2026-12-21 | 0 | 0 | 0% | 0 |
+
+### Các yêu cầu bị từ chối
+
+| Đầu vào | HTTP | Kết quả thực tế trong trường `error` |
+|---|---|---|
+| Báo cáo chỉ có `to=2026-12-21` hoặc thêm `from=` rỗng | 400 | `from must be a valid YYYY-MM-DD date` |
+| Báo cáo với `from=2026-12-01`, thiếu `to` hoặc `to=bad` | 400 | `to must be a valid YYYY-MM-DD date` |
+| `from=2026-02-29&to=2026-12-21` | 400 | `from is not a valid calendar date` |
+| `from=2026-12-21&to=2026-12-18` | 400 | `from must not be after to` |
+| `POST /api/rentals/3/return` với `damageFee` lần lượt là `-1`, `1.5`, `"abc"`, `"1000"`, `true`, `2147483648` | 400 | `damageFee must be a non-negative integer`. Đọc lại #3 trước và sau cho kết quả giống nhau. |
+| `POST /api/rentals/{id}/return` với `{}` cho #1 chưa nhận, #12 đã hủy, #13 đã trả | 409 | `Only PICKED_UP rentals can be returned` |
+| `POST /api/rentals/999/return` với `{}` | 404 | `Rental not found` |
+
+### Quyết toán và kiểm tra sau khi trả
+
+Nhấn **Trả máy** rồi **Xác nhận trả máy** trên React. Cả ba yêu cầu `POST /api/rentals/{id}/return` trả 200, trạng thái `RETURNED` và `returnedDate=2026-12-21`. Các khoản dưới đây tính bằng VND.
+
+| Đơn | JSON gửi đi | So với hạn trả | Phí trễ | Phí hư hỏng | Hoàn cọc | Thu thêm |
+|---|---|---|---:|---:|---:|---:|
+| #10 | `{"damageFee":200000}` | Trễ 2 ngày | 300.000 | 200.000 | 500.000 | 0 |
+| #11 | `{"damageFee":200000}` | Trễ 5 ngày | 1.200.000 | 200.000 | 0 | 200.000 |
+| #3 | `{}` | Sớm 1 ngày | 0 | 0 | 800.000 | 0 |
+
+Đơn #11 có phí trễ tính theo bậc là 1.400.000đ, hệ thống giới hạn ở mức cọc 1.200.000đ. Đơn #3 giữ hạn 22/12 và tiền thuê 1.000.000đ theo đặc tả mục 5.2. Sau khi khởi tạo lại React, nút **Quyết toán** hiển thị đúng các khoản đã lưu.
+
+Với từng đơn #10, #11 và #3, gọi lại `POST` tới `/return`, `/pickup` và `/extend` (ngày mới `2026-12-23`) dưới `/api/rentals/{id}`. Cả 9 yêu cầu đều trả 409. Kết quả `GET /api/rentals/{id}` trước và sau các yêu cầu này giống nhau.
+
+### Đối chiếu báo cáo với MySQL
+
+```sql
+SELECT COUNT(*), SUM(returned_date > end_date),
+       ROUND(AVG(returned_date > end_date) * 100),
+       SUM(rental_fee + extension_fee + late_fee + damage_fee)
+FROM rentals
+WHERE status = 'RETURNED' AND returned_date = '2026-12-21';
 ```
 
-```text
-(Kết quả)
-```
+Sau ba lần trả trên, MySQL cho `3, 2, 67, 5850000`. API và React đều hiển thị 3 đơn, 2 trễ, 67%, doanh thu 5.850.000đ cho ngày 21/12. API báo cáo từ 01/12 đến 21/12 trả 8 đơn, 5 trễ, 63%, doanh thu 10.130.000đ.
+
+Sau đó gia hạn #6 tới 23/12 rồi 24/12 và gửi hai yêu cầu trả đồng thời với `{}`. Một yêu cầu trả 200, một trả 409. Đơn có 2 dòng lịch sử, giữ 360.000đ tiền thuê và 240.000đ phí gia hạn, hoàn cọc 500.000đ. Báo cáo 21/12 tăng đúng 1 đơn và 600.000đ, thành 4 đơn, 2 trễ, 50%, doanh thu 6.450.000đ.
+
+Chạy `.\gradlew.bat test` thành công 52 ca, gồm 25 ca `RentalReturnTest` với các mốc trễ 0, 1, 2, 3 và 5 ngày, kể cả trường hợp tổng phí bằng cọc. `npm run build` thành công. Đã kiểm thử React bằng jsdom với API thật qua Vite, mô phỏng mở và đóng hộp thoại. Chưa kiểm tra bố cục và Console trên trình duyệt thật.
 
 ---
 

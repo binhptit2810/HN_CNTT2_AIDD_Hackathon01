@@ -57,7 +57,7 @@ th { background: #f1f5f9; }
 .banner.err { background: #fee2e2; color: #991b1b; }
 .rental-actions button { padding: 7px 9px; margin: 2px; font-size: 13px; }
 .history-button { color: #115e59; background: #ccfbf1; }
-.extension-dialog {
+.extension-dialog, .return-dialog {
   box-sizing: border-box;
   width: min(720px, 94vw);
   max-height: 90vh;
@@ -66,22 +66,50 @@ th { background: #f1f5f9; }
   color: inherit;
   padding: 22px;
 }
-.extension-dialog::backdrop { background: rgb(15 23 42 / 45%); }
-.extension-dialog header, .extension-dialog form, .extension-summary {
+dialog::backdrop { background: rgb(15 23 42 / 45%); }
+dialog header, .extension-dialog form, .extension-summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
-.extension-dialog h2 { font-size: 20px; margin: 0; }
+dialog h2 { font-size: 20px; margin: 0; }
 .extension-dialog h3 { margin-top: 22px; font-size: 16px; }
 .extension-dialog label { flex: 1 1 260px; min-width: 0; }
 .extension-dialog small { color: #475569; flex-basis: 100%; }
 .extension-summary { background: #f0fdfa; border-radius: 8px; padding: 14px; }
-.extension-summary dt { color: #475569; font-size: 13px; }
-.extension-summary dd { font-weight: 600; margin: 4px 0 0; }
+.extension-summary dt, .report-metrics dt { color: #475569; font-size: 13px; }
+.extension-summary dd, .report-metrics dd { font-weight: 600; margin: 4px 0 0; }
+.return-report .filter-row { margin-bottom: 0; }
+.report-period { font-size: 14px; color: #475569; margin-bottom: 8px; }
+.report-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.5fr;
+  gap: 12px;
+  margin: 0;
+}
+.report-metrics div { background: #f1f5f9; padding: 12px; border-radius: 8px; }
+.report-metrics div:last-child { background: #f0fdfa; color: #115e59; }
+.report-metrics dd { font-size: 18px; overflow-wrap: anywhere; }
+.return-dialog { width: min(480px, 94vw); }
+.return-dialog form { display: grid; gap: 14px; }
+.return-dialog form p { margin: 0; color: #475569; font-size: 14px; }
+.return-dialog label { flex-wrap: wrap; }
+.return-dialog input { flex-basis: 170px; }
+.settlement-lines div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+.settlement-lines dd { margin: 0; font-variant-numeric: tabular-nums; }
+.settlement-lines .refund { color: #0f766e; font-weight: 600; }
+.settlement-lines .extra { color: #9a3412; font-weight: 600; }
 @media (max-width: 780px) {
+  .report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .form-spacer { display: none; }
   .filter-row > * { flex: 1 1 100%; min-width: 0; }

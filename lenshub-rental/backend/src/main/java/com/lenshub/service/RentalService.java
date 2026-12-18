@@ -2,6 +2,7 @@ package com.lenshub.service;
 
 import com.lenshub.dto.CreateRentalRequest;
 import com.lenshub.dto.RentalDetail;
+import com.lenshub.dto.ReturnReport;
 import com.lenshub.exception.ApiException;
 import com.lenshub.model.Device;
 import com.lenshub.model.DeviceCategory;
@@ -156,6 +157,42 @@ public class RentalService {
     rentalRepository.save(rental);
     extensionLogs.save(new ExtensionLog(rental, oldEndDate, newEndDate, (int) days, (int) fee, today));
     return new RentalDetail(rental, extensionLogs.findByRentalIdOrderByIdAsc(id), (int) fee);
+  }
+
+  public ReturnReport getReturnReport(String from, String to) {
+    LocalDate fromDate = parseStrictDate(from, "from");
+    LocalDate toDate = parseStrictDate(to, "to");
+    if (fromDate.isAfter(toDate)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "from must not be after to");
+    }
+    return rentalRepository.getReturnReport(fromDate, toDate);
+  }
+
+  @Transactional
+  public Rental returnRental(Long id, int damageFee) {
+    Rental rental = findForUpdate(id);
+    if (rental.getStatus() != RentalStatus.PICKED_UP) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only PICKED_UP rentals can be returned");
+    }
+    if (damageFee < 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "damageFee must be a non-negative integer");
+    }
+
+    // Early returns keep the agreed end date, rental fee and any extension fees.
+    LocalDate today = getToday();
+    long daysLate = Math.max(0, ChronoUnit.DAYS.between(rental.getEndDate(), today));
+    double billableDays = Math.min(daysLate, 2) * 0.5 + Math.max(0, daysLate - 2);
+    long penalty = Math.round(billableDays * rental.getDevice().getDailyRate());
+    int lateFee = (int) Math.min(rental.getDeposit(), penalty);
+    int balance = rental.getDeposit() - lateFee - damageFee;
+
+    rental.setLateFee(lateFee);
+    rental.setDamageFee(damageFee);
+    rental.setRefundAmount(Math.max(0, balance));
+    rental.setExtraCharge(Math.max(0, -balance));
+    rental.setReturnedDate(today);
+    rental.setStatus(RentalStatus.RETURNED);
+    return rentalRepository.save(rental);
   }
 
   private boolean hasConflict(Long deviceId, LocalDate start, LocalDate end, Long excludedId) {
