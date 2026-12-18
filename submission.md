@@ -53,9 +53,11 @@ Gọi API tại `http://127.0.0.1:8080`. Với phản hồi thành công, cột 
 ### Kiểm tra giao diện và hồi quy
 
 - Chạy `npm run build` thành công. Kiểm thử bản React đã build bằng jsdom, gọi API thật qua Vite trên cổng 5173. Chọn ngày 22/12, trạng thái Đang thuê và loại Ống kính, bảng hiển thị #6 và #7. Đổi sang Đã đặt và Máy ảnh, bảng còn #1. Nút nhận của #2 bị vô hiệu hóa khi xem toàn bộ danh sách.
-- Nhấn **Nhận máy** cho #1, thấy “Đã nhận máy cho đơn #1.” và “Không có đơn phù hợp.” vì cả ba bộ lọc vẫn được giữ. Nhấn **Xóa bộ lọc** rồi khởi tạo lại React, #1 hiện “Đang thuê”. Chưa kiểm tra bố cục và Console trên trình duyệt thật.
+- Nhấn **Nhận máy** cho #1, thấy “Đã nhận máy cho đơn #1.” và “Không có đơn phù hợp.” vì cả ba bộ lọc vẫn được giữ. Nhấn **Xóa bộ lọc** rồi khởi tạo lại React, #1 hiện “Đang thuê”.
 - Chạy `POST /api/rentals` với `{"deviceId":2,"customerName":"LensHub Test","startDate":"2026-12-21","endDate":"2026-12-21"}`. HTTP 201 tạo #21, tiền thuê 350.000đ. Gửi lại cùng dữ liệu nhận 409. Hai yêu cầu nhận #21 đồng thời cho một HTTP 200 và một HTTP 409. MySQL lưu #21 là `PICKED_UP`.
 - Chạy `.\gradlew.bat test` trong backend. Báo cáo `RentalServiceTest` ghi 11 ca, 0 bỏ qua, 0 thất bại, 0 lỗi. Các ca bao gồm nhận vào ngày cuối kỳ và từ chối sau hạn.
+
+**Kiểm tra lại trên bản tích hợp `caccf6f`.** Khởi động từ dữ liệu gốc trên MySQL thử nghiệm riêng. `GET /api/devices` trả 6 thiết bị, `GET /api/rentals` trả ID 1–20 theo thứ tự tăng dần. Trên Chrome Headless, lọc ngày 22/12 được #1, #3, #6, #7. Kết hợp Đang thuê và Ống kính còn #6, #7. Lọc riêng Đã đặt được #1, #2, #4, #5, #8, #9, #19, #20. Nhận #1 xong, bộ lọc Đã đặt vẫn được giữ và #1 rời danh sách. Bỏ lọc thấy #1 là Đang thuê. Nút nhận #2 bị vô hiệu hóa.
 
 ---
 
@@ -101,7 +103,8 @@ FROM extension_logs WHERE rental_id = 1 ORDER BY id;
 
 - Trên CSDL thử, dùng trigger tạm để buộc thao tác chèn vào `extension_logs` thất bại. Gia hạn #3 tới `2026-12-23` trả 500 do lỗi ghi được mô phỏng. Đọc lại #3 vẫn có hạn 22/12, số lần và phí bằng 0, không có dòng lịch sử. Đã gỡ trigger.
 - Gửi đồng thời hai yêu cầu gia hạn #5 tới `2026-12-31`. Một yêu cầu trả 200, yêu cầu còn lại trả 400 vì hạn mới đã bằng hạn hiện tại. MySQL chỉ lưu một lần, phí 150.000đ.
-- `.\gradlew.bat test` chạy thành công 16 ca `RentalExtensionTest` và 11 ca `RentalServiceTest`, không có ca bỏ qua hay thất bại. `npm run build` thành công. Kiểm thử React bằng jsdom với API thật qua Vite, mô phỏng mở và đóng hộp thoại. Chưa kiểm tra bố cục hoặc Console trên trình duyệt thật.
+- `.\gradlew.bat test` chạy thành công 16 ca `RentalExtensionTest` và 11 ca `RentalServiceTest`, không có ca bỏ qua hay thất bại. `npm run build` thành công. Kiểm thử React bằng jsdom với API thật qua Vite, mô phỏng mở và đóng hộp thoại.
+- Trên bản tích hợp `caccf6f`, gia hạn #1 sau khi nhận máy ở mục 2. Mở lại **Lịch sử** trong Chrome Headless sau khi tải lại trang vẫn thấy đúng hai dòng 900.000đ và 1.140.000đ. MySQL lưu trạng thái `PICKED_UP`, tổng phí 2.040.000đ. Yêu cầu lần ba trả 409. Thử gia hạn đến 24/12 cho #7 và #6 trên cùng bản chạy, #7 báo trùng lịch còn #6 thành công với phí 240.000đ.
 
 ---
 
@@ -159,7 +162,36 @@ Sau ba lần trả trên, MySQL cho `3, 2, 67, 5850000`. API và React đều hi
 
 Sau đó gia hạn #6 tới 23/12 rồi 24/12 và gửi hai yêu cầu trả đồng thời với `{}`. Một yêu cầu trả 200, một trả 409. Đơn có 2 dòng lịch sử, giữ 360.000đ tiền thuê và 240.000đ phí gia hạn, hoàn cọc 500.000đ. Báo cáo 21/12 tăng đúng 1 đơn và 600.000đ, thành 4 đơn, 2 trễ, 50%, doanh thu 6.450.000đ.
 
-Chạy `.\gradlew.bat test` thành công 52 ca, gồm 25 ca `RentalReturnTest` với các mốc trễ 0, 1, 2, 3 và 5 ngày, kể cả trường hợp tổng phí bằng cọc. `npm run build` thành công. Đã kiểm thử React bằng jsdom với API thật qua Vite, mô phỏng mở và đóng hộp thoại. Chưa kiểm tra bố cục và Console trên trình duyệt thật.
+Chạy `.\gradlew.bat test` thành công 52 ca, gồm 25 ca `RentalReturnTest` với các mốc trễ 0, 1, 2, 3 và 5 ngày, kể cả trường hợp tổng phí bằng cọc. `npm run build` thành công. Đã kiểm thử React bằng jsdom với API thật qua Vite, mô phỏng mở và đóng hộp thoại.
+
+### Kiểm thử tích hợp trên bản GitHub `caccf6f` (bước 9)
+
+Chạy lại từ bản mã sạch với Gradle Wrapper 8.10.2, Java 17.0.12, MySQL 8.0.40, Node.js 22.18.0 và npm 10.9.3. Đây là lượt kiểm tra riêng, nối tiếp thao tác trên bản tích hợp ở mục 2–3. Trong lượt này #6 đã gia hạn và vẫn đang thuê.
+
+| Phép kiểm | Kết quả ghi nhận |
+|---|---|
+| Backend · `.\gradlew.bat clean test` rồi `.\gradlew.bat bootRun` | 11 ca cho bộ lọc và nhận máy, 16 ca gia hạn, 25 ca trả máy và báo cáo. Tổng 52 ca, 0 lỗi, 0 thất bại, 0 bỏ qua. `/api/health` trả `ok=true`, `today=2026-12-21`. |
+| Frontend · `npm ci`, `npm run build`, `npm run dev -- --strictPort` | Vite 5.4.21 build thành công 35 module. Gọi qua cổng 5173 với `date=2026-12-22` thấy #1, #3, #6, #7 trước khi thay đổi dữ liệu. |
+| Chrome Headless 159 · bản React đã build, API thật và MySQL | 6 ca Karma chạy thành công qua 4 lượt. Không ghi nhận `console.error`, lỗi JavaScript hoặc Promise bị từ chối mà không được xử lý. Bộ kiểm thử trình duyệt chạy trong thư mục tạm, không thêm thư viện vào dự án. |
+| Trả lần lượt #10, #11, #3 với phí hư hỏng 200.000đ, 200.000đ và bỏ trống | Màn hình quyết toán khớp bảng trên. Báo cáo 21/12 tự cập nhật từ 0 lên 3 đơn, 2 trễ, 67%, 5.850.000đ. Sau khi tải lại, báo cáo vẫn khớp và 9 yêu cầu thao tác lại trên ba đơn đều trả 409. |
+
+#### Đối chiếu với thiết bị có giá lẻ
+
+Sau ba lần trả trên, thêm dữ liệu **chỉ trong MySQL thử nghiệm** bằng lệnh dưới đây. Không thay đổi `database/init.sql`.
+
+```sql
+INSERT INTO devices (id, name, category, daily_rate, deposit)
+VALUES (87, 'Lens QA 87', 'LENS', 123457, 457000);
+```
+
+| Thao tác theo thứ tự | Kết quả thực tế |
+|---|---|
+| Tạo đơn cho thiết bị #87, khách `QA Lens 87`, từ 21/12/2026 đến 21/12/2026. Đặt lại cùng ngày. | HTTP 201 tạo #21, tiền thuê 123.457đ, cọc 457.000đ. Lần đặt trùng trả 409. |
+| Nhận máy #21, gia hạn tới 27/12, sau đó trả sớm ngày 21/12 với phí hư hỏng 470.000đ. | Thêm 6 ngày, phí 666.668đ. Giữ nguyên tiền thuê và phí gia hạn. Phí trễ 0đ, hoàn 0đ, thu thêm 13.000đ. React và MySQL cùng ghi nhận 4 đơn trả ngày 21/12, 2 trễ, 50%, doanh thu 7.110.125đ. |
+| Đặt lại thiết bị #87 ngày 21/12 sau khi trả. Gia hạn đơn mới tới 29/12 rồi thử 28/12. | Tạo #22 thành công. Thêm 8 ngày trả 400. Thêm 7 ngày trả 200, phí 765.433đ. Đặt trùng ngày cuối 28/12 trả 409. Đặt ngày 29/12 trả 201 tạo #23. |
+| Thêm đơn thử #87 ở trạng thái `PICKED_UP` cho thiết bị #87, thuê riêng 20/12 với tiền thuê 123.457đ và cọc 457.000đ. Gọi `POST /api/rentals/87/return` với `{}`. | HTTP 200. Trễ một ngày, phí 61.728,5đ làm tròn thành 61.729đ, hoàn 395.271đ. Báo cáo 21/12 lúc này có 5 đơn, 3 trễ, 60%, doanh thu 7.295.311đ. |
+
+**Sau khi khởi động lại backend**, mở lại báo cáo, lịch sử và quyết toán #21 ở độ rộng 360, 390, 768, 781, 1024 và 1440 px. Cả sáu lần đều thấy doanh thu 7.295.311đ, phí gia hạn #21 là 666.668đ và khoản thu thêm 13.000đ. Đo chiều rộng trang không thấy tràn ngang. Bảng đơn cuộn riêng khi không đủ chỗ.
 
 ---
 
