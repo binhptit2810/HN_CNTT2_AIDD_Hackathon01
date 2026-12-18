@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRental, fetchDevices, fetchHealth, fetchRentals, pickUpRental } from "./api/rentalsApi";
+import ExtensionDialog, { canExtend } from "./ExtensionDialog";
 
 const INITIAL_FORM = {
   deviceId: "",
@@ -28,6 +29,7 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [pickingUp, setPickingUp] = useState(null);
+  const [extension, setExtension] = useState(null);
   const [banner, setBanner] = useState(null);
 
   useEffect(() => {
@@ -169,7 +171,7 @@ export default function App() {
                   <td>{money(rental.rentalFee + rental.extensionFee)}</td>
                   <td>{money(rental.deposit)}</td>
                   <td>{STATUS_LABELS[rental.status] || rental.status}</td>
-                  <td>
+                  <td className="rental-actions">
                     {rental.status === "RESERVED" && (
                       <button
                         type="button"
@@ -181,6 +183,14 @@ export default function App() {
                         {pickingUp === rental.id ? "Đang nhận…" : "Nhận máy"}
                       </button>
                     )}
+                    {canExtend(rental, today) && (
+                      <button type="button" onClick={() => setExtension({ id: rental.id, edit: true })}>
+                        Gia hạn
+                      </button>
+                    )}
+                    <button type="button" className="history-button" onClick={() => setExtension({ id: rental.id, edit: false })}>
+                      Lịch sử ({rental.extensionCount})
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -188,6 +198,15 @@ export default function App() {
           </table>
         </div>
       </div>
+      {extension && (
+        <ExtensionDialog
+          {...extension}
+          today={today}
+          money={money}
+          onClose={() => setExtension(null)}
+          onExtended={() => setRevision((value) => value + 1)}
+        />
+      )}
     </div>
   );
 }

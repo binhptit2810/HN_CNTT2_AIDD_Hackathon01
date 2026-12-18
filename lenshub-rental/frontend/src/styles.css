@@ -55,6 +55,32 @@ th { background: #f1f5f9; }
 .banner { padding: 10px; border-radius: 6px; margin-bottom: 12px; }
 .banner.ok { background: #dcfce7; color: #166534; }
 .banner.err { background: #fee2e2; color: #991b1b; }
+.rental-actions button { padding: 7px 9px; margin: 2px; font-size: 13px; }
+.history-button { color: #115e59; background: #ccfbf1; }
+.extension-dialog {
+  box-sizing: border-box;
+  width: min(720px, 94vw);
+  max-height: 90vh;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  padding: 22px;
+}
+.extension-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.extension-dialog header, .extension-dialog form, .extension-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.extension-dialog h2 { font-size: 20px; margin: 0; }
+.extension-dialog h3 { margin-top: 22px; font-size: 16px; }
+.extension-dialog label { flex: 1 1 260px; min-width: 0; }
+.extension-dialog small { color: #475569; flex-basis: 100%; }
+.extension-summary { background: #f0fdfa; border-radius: 8px; padding: 14px; }
+.extension-summary dt { color: #475569; font-size: 13px; }
+.extension-summary dd { font-weight: 600; margin: 4px 0 0; }
 @media (max-width: 780px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .form-spacer { display: none; }

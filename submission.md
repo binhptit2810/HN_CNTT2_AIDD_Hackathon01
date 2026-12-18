@@ -61,15 +61,47 @@ Gọi API tại `http://127.0.0.1:8080`. Với phản hồi thành công, cột 
 
 ## 3. Bằng chứng chạy thật – mục 4.2 (Gia hạn và lịch sử)
 
-Ghi các ca: thêm 1–3 ngày, thêm từ 4 ngày, trùng đơn khác của cùng thiết bị, gia hạn lần 3, ngày mới sai, đơn quá hạn, xem lịch sử.
+Nạp lại dữ liệu gốc trên MySQL 8.0.40 thử nghiệm riêng, cổng 33861. Backend chạy với Java 17 và Gradle Wrapper 8.10.2. Sau khi khởi động, `SHOW CREATE TABLE extension_logs` cho thấy bảng InnoDB có khóa ngoại `rental_id` tham chiếu `rentals.id`.
 
-```shell
-(Lệnh hoặc thao tác đã chạy)
+Các ca gia hạn gọi `POST /api/rentals/{id}/extend` với `Content-Type: application/json`. Mỗi ngày mới trong bảng là giá trị của `newEndDate`, ví dụ `{"newEndDate":"2026-12-26"}`. Ngày hệ thống là 21/12/2026.
+
+### Kiểm tra giới hạn và lịch thiết bị
+
+| Đơn | Đầu vào | HTTP | Kết quả thực tế |
+|---|---|---|---|
+| #1 | `{}` hoặc `2026-2-01` | 400 | `newEndDate must be a valid YYYY-MM-DD date` |
+| #1 | `2026-13-01` | 400 | `newEndDate is not a valid calendar date` |
+| #1 | Từ hạn 23/12, thử `2026-12-22`, `2026-12-23` và `2026-12-31` | 400 | Cả ba trả `Extend by 1 to 7 days`. Đọc lại vẫn là 23/12, 0 lần, 0đ và lịch sử rỗng. |
+| #1 | `2026-12-30` | 200 | Thêm đúng 7 ngày, phí 1.860.000đ. Sau ca này, khôi phục riêng #1 cùng lịch sử về dữ liệu gốc để thử chuỗi hai lần bên dưới. |
+| #6 | `2026-12-24` | 200 | Đơn #12 đã hủy nên không giữ lịch. Thêm 2 ngày, phí 240.000đ, giữ trạng thái `PICKED_UP`. |
+| #7 | `2026-12-24` | 409 | Trùng ngày bắt đầu #8. Phản hồi `Device is booked during the extension`. Hạn vẫn là 23/12. |
+| #4 | `2026-12-27` rồi `2026-12-28` | 200 rồi 409 | Lần đầu thêm 2 ngày, phí 300.000đ. Ngày 28/12 trùng #5 nên chỉ có 1 dòng lịch sử. |
+| #9 | `2026-12-30` | 409 | `Maximum of 2 extensions reached`. Trước khi thử, `GET /api/rentals/9` trả `extensionCount=2` dù `history=[]`. |
+| #10 | `2026-12-22` | 409 | `Rental is overdue` vì hạn cũ là 19/12. |
+| #12 và #13 | Lần lượt `2026-12-25` và `2026-12-11` | 409 | Đơn đã hủy và đã trả đều nhận `Only active rentals can be extended`. |
+| #999 | Xem chi tiết bằng GET, sau đó thử gia hạn đến `2026-12-25` | 404 | Cả hai trả `Rental not found`. |
+
+### Hai lần gia hạn liên tiếp trên đơn #1
+
+Chọn **Đã đặt**, mở **Gia hạn** và xác nhận hai ngày mới lần lượt trên React. Cả hai yêu cầu trả 200. Đóng hộp thoại, khởi tạo lại React rồi mở **Lịch sử**. Kết quả từ `GET /api/rentals/1` và bảng trên giao diện khớp với truy vấn MySQL sau.
+
+```sql
+SELECT old_end_date, new_end_date, added_days, fee, created_at
+FROM extension_logs WHERE rental_id = 1 ORDER BY id;
 ```
 
-```text
-(Kết quả)
-```
+| Hạn cũ | Hạn mới | Số ngày thêm | Phí lần này (VND) | Ngày thực hiện |
+|---|---|---:|---:|---|
+| 2026-12-23 | 2026-12-26 | 3 | 900.000 | 2026-12-21 |
+| 2026-12-26 | 2026-12-30 | 4 | 1.140.000 | 2026-12-21 |
+
+Đơn giữ trạng thái `RESERVED`, tiền thuê gốc 900.000đ, tổng phí gia hạn 2.040.000đ. Bảng đơn hiển thị tổng tiền thuê 2.940.000đ. Gửi lần thứ ba tới `2026-12-31` nhận 409. Hai phản hồi GET trước và sau lần bị từ chối giống nhau.
+
+### Tính toàn vẹn và kiểm thử
+
+- Trên CSDL thử, dùng trigger tạm để buộc thao tác chèn vào `extension_logs` thất bại. Gia hạn #3 tới `2026-12-23` trả 500 do lỗi ghi được mô phỏng. Đọc lại #3 vẫn có hạn 22/12, số lần và phí bằng 0, không có dòng lịch sử. Đã gỡ trigger.
+- Gửi đồng thời hai yêu cầu gia hạn #5 tới `2026-12-31`. Một yêu cầu trả 200, yêu cầu còn lại trả 400 vì hạn mới đã bằng hạn hiện tại. MySQL chỉ lưu một lần, phí 150.000đ.
+- `.\gradlew.bat test` chạy thành công 16 ca `RentalExtensionTest` và 11 ca `RentalServiceTest`, không có ca bỏ qua hay thất bại. `npm run build` thành công. Kiểm thử React bằng jsdom với API thật qua Vite, mô phỏng mở và đóng hộp thoại. Chưa kiểm tra bố cục hoặc Console trên trình duyệt thật.
 
 ---
 

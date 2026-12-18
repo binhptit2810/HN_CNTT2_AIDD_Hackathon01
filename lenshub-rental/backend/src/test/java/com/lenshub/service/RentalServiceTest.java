@@ -9,6 +9,7 @@ import com.lenshub.model.DeviceCategory;
 import com.lenshub.model.Rental;
 import com.lenshub.model.RentalStatus;
 import com.lenshub.repository.DeviceRepository;
+import com.lenshub.repository.ExtensionLogRepository;
 import com.lenshub.repository.RentalRepository;
 import java.time.LocalDate;
 import java.util.List;
@@ -22,7 +23,7 @@ class RentalServiceTest {
   private final RentalRepository rentals = mock(RentalRepository.class);
 
   private RentalService service(String today) {
-    return new RentalService(rentals, mock(DeviceRepository.class), today);
+    return new RentalService(rentals, mock(DeviceRepository.class), mock(ExtensionLogRepository.class), today);
   }
 
   private Rental rental(DeviceCategory category, RentalStatus status) {
