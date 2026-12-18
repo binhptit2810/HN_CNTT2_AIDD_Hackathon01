@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { createRental, fetchDevices, fetchHealth, fetchRentals } from "./api/rentalsApi";
+import { createRental, fetchDevices, fetchHealth, fetchRentals, pickUpRental } from "./api/rentalsApi";
 
 const INITIAL_FORM = {
-  deviceId: "1",
+  deviceId: "",
   customerName: "",
-  startDate: "2026-12-24",
-  endDate: "2026-12-25",
+  startDate: "",
+  endDate: "",
 };
+
+const EMPTY_FILTERS = { status: "", category: "", date: "" };
 
 const STATUS_LABELS = {
   RESERVED: "Đã đặt",
@@ -22,42 +24,78 @@ export default function App() {
   const [devices, setDevices] = useState([]);
   const [rentals, setRentals] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "", date: "" });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [pickingUp, setPickingUp] = useState(null);
   const [banner, setBanner] = useState(null);
 
-  async function refreshList(nextFilters = filters) {
-    try {
-      const [healthData, rentalsData] = await Promise.all([fetchHealth(), fetchRentals(nextFilters)]);
-      setToday(healthData.today);
-      setRentals(rentalsData.rentals);
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
-  }
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchHealth(), fetchDevices()])
+      .then(([health, data]) => {
+        if (!active) return;
+        setToday(health.today);
+        setDevices(data.devices);
+        setForm((current) => ({
+          ...current,
+          deviceId: String(data.devices[0]?.id ?? ""),
+          startDate: current.startDate || health.today,
+          endDate: current.endDate || health.today,
+        }));
+      })
+      .catch((err) => {
+        if (active) setBanner({ type: "err", text: err.message });
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
-    refreshList();
-    fetchDevices()
-      .then((data) => setDevices(data.devices))
-      .catch((err) => setBanner({ type: "err", text: err.message }));
-  }, []);
+    let active = true;
+    setLoading(true);
+    fetchRentals(filters)
+      .then((data) => {
+        if (active) setRentals(data.rentals);
+      })
+      .catch((err) => {
+        if (active) {
+          setRentals([]);
+          setBanner({ type: "err", text: err.message });
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [filters, revision]);
 
   async function handleCreate(event) {
     event.preventDefault();
     try {
       const data = await createRental({ ...form, deviceId: Number(form.deviceId) });
       setBanner({ type: "ok", text: `Đã tạo đơn #${data.rental.id}` });
-      setForm(INITIAL_FORM);
-      await refreshList();
+      setForm((current) => ({ ...current, customerName: "" }));
+      setRevision((value) => value + 1);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
   }
 
   function changeFilter(field, value) {
-    const next = { ...filters, [field]: value };
-    setFilters(next);
-    refreshList(next);
+    setFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  async function handlePickup(id) {
+    setPickingUp(id);
+    try {
+      await pickUpRental(id);
+      setBanner({ type: "ok", text: `Đã nhận máy cho đơn #${id}.` });
+      setRevision((value) => value + 1);
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    } finally {
+      setPickingUp(null);
+    }
   }
 
   return (
@@ -65,12 +103,12 @@ export default function App() {
       <h1>LensHub</h1>
       <div className="meta">Quản lý thuê thiết bị chụp ảnh · Ngày hệ thống: {today}</div>
 
-      {banner && <div className={`banner ${banner.type}`}>{banner.text}</div>}
+      {banner && <div role="status" className={`banner ${banner.type}`}>{banner.text}</div>}
 
       <div className="card">
         <h3>Tạo đơn thuê</h3>
         <form className="form-grid" onSubmit={handleCreate}>
-          <select value={form.deviceId} onChange={(e) => setForm({ ...form, deviceId: e.target.value })}>
+          <select aria-label="Thiết bị" value={form.deviceId} onChange={(e) => setForm({ ...form, deviceId: e.target.value })}>
             {devices.map((device) => (
               <option key={device.id} value={device.id}>
                 {device.name} ({money(device.dailyRate)}/ngày)
@@ -82,49 +120,73 @@ export default function App() {
             value={form.customerName}
             onChange={(e) => setForm({ ...form, customerName: e.target.value })}
           />
-          <span />
+          <span className="form-spacer" />
           <label>
             Từ ngày <input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
           </label>
           <label>
             Đến ngày <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </label>
-          <button type="submit">Tạo đơn</button>
+          <button type="submit" disabled={!form.deviceId}>Tạo đơn</button>
         </form>
       </div>
 
       <div className="card">
+        <h3>Đơn thuê {loading ? "" : `(${rentals.length})`}</h3>
         <div className="filter-row">
-          <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
+          <select aria-label="Trạng thái" value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+          <select aria-label="Loại thiết bị" value={filters.category} onChange={(e) => changeFilter("category", e.target.value)}>
+            <option value="">Tất cả loại thiết bị</option>
+            <option value="CAMERA">Máy ảnh</option>
+            <option value="LENS">Ống kính</option>
+          </select>
           <label>
-            Đang thuê vào ngày <input type="date" value={filters.date} onChange={(e) => changeFilter("date", e.target.value)} />
+            Ngày trong kỳ thuê <input type="date" value={filters.date} onChange={(e) => changeFilter("date", e.target.value)} />
           </label>
+          <button type="button" className="secondary" onClick={() => setFilters(EMPTY_FILTERS)}>Xóa bộ lọc</button>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th><th>Thiết bị</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rentals.map((rental) => (
-              <tr key={rental.id}>
-                <td>{rental.id}</td>
-                <td>{rental.device?.name}</td>
-                <td>{rental.customerName}</td>
-                <td>{rental.startDate} → {rental.endDate}</td>
-                <td>{money(rental.rentalFee + rental.extensionFee)}</td>
-                <td>{money(rental.deposit)}</td>
-                <td>{STATUS_LABELS[rental.status] || rental.status}</td>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th><th>Thiết bị</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th><th>Thao tác</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {loading || rentals.length === 0 ? (
+                <tr><td colSpan={8} className="empty">{loading ? "Đang tải…" : "Không có đơn phù hợp."}</td></tr>
+              ) : rentals.map((rental) => (
+                <tr key={rental.id}>
+                  <td>{rental.id}</td>
+                  <td>{rental.device?.name}</td>
+                  <td>{rental.customerName}</td>
+                  <td>{rental.startDate} → {rental.endDate}</td>
+                  <td>{money(rental.rentalFee + rental.extensionFee)}</td>
+                  <td>{money(rental.deposit)}</td>
+                  <td>{STATUS_LABELS[rental.status] || rental.status}</td>
+                  <td>
+                    {rental.status === "RESERVED" && (
+                      <button
+                        type="button"
+                        aria-label={`Nhận máy đơn #${rental.id}`}
+                        disabled={pickingUp !== null || today < rental.startDate || today > rental.endDate}
+                        title={`Nhận máy từ ${rental.startDate} đến ${rental.endDate}`}
+                        onClick={() => handlePickup(rental.id)}
+                      >
+                        {pickingUp === rental.id ? "Đang nhận…" : "Nhận máy"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -21,15 +21,41 @@
 
 ## 2. Bằng chứng chạy thật – mục 4.1 (Lọc theo ngày, theo loại, nhận máy)
 
-Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD: lọc ngày `2026-12-22`, ngày sai, loại sai, nhận máy chưa tới ngày, nhận máy đơn không tồn tại).
+Chạy backend bằng Java 17.0.12 và Gradle Wrapper 8.10.2 từ bản gốc, với mã nguồn bước 6. MySQL 8.0.40 thử nghiệm chạy riêng trên cổng 33861. Nạp `database/init.sql` được 6 thiết bị và 20 đơn. `GET /api/health` trả HTTP 200, `ok=true`, `today=2026-12-21`.
 
-```shell
-(Lệnh hoặc thao tác đã chạy)
-```
+### Lọc đơn trước khi nhận máy
 
-```text
-(Kết quả)
-```
+Gọi API tại `http://127.0.0.1:8080`. Với phản hồi thành công, cột cuối ghi các ID trong `rentals` theo thứ tự nhận được. Với phản hồi lỗi, cột cuối ghi giá trị trường `error`.
+
+| Yêu cầu | HTTP | Kết quả thực tế |
+|---|---|---|
+| `GET /api/rentals?date=2026-12-22` | 200 | `[1, 3, 6, 7]`, gồm cả #3 và #6 kết thúc ngày 22/12 |
+| `GET /api/rentals?status=PICKED_UP&category=LENS&date=2026-12-22` | 200 | `[6, 7]` |
+| `GET /api/rentals?category=CAMERA&date=2026-12-22` | 200 | `[1, 3]` |
+| `GET /api/rentals?date=2026-12-24&status=CANCELLED&category=LENS` | 200 | `[12]` |
+| `GET /api/rentals?date=2027-02-01` | 200 | `[]` |
+| `GET /api/rentals?date=2026-13-01` và `GET /api/rentals?date=2026-02-29` | 400 | Cả hai trả `date is not a valid calendar date` |
+| `GET /api/rentals?category=TRIPOD` | 400 | `Invalid category filter` |
+| `GET /api/rentals?status=INVALID` | 400 | `Invalid status filter` |
+
+### Nhận máy
+
+| Yêu cầu | Trạng thái ban đầu | HTTP | Kết quả thực tế |
+|---|---|---|---|
+| `POST /api/rentals/1/pickup` | `RESERVED`, đúng ngày bắt đầu | 200 | `rental.status = PICKED_UP` |
+| Gọi lại `POST /api/rentals/1/pickup` | `PICKED_UP` | 409 | `Only RESERVED rentals can be picked up` |
+| `POST /api/rentals/2/pickup` | `RESERVED`, bắt đầu 24/12 | 409 | `Pick-up is only allowed during the rental period` |
+| `POST /api/rentals/{id}/pickup` với ID 3, 12, 13 | Lần lượt `PICKED_UP`, `CANCELLED`, `RETURNED` | 409 | Cả ba trả `Only RESERVED rentals can be picked up` |
+| `POST /api/rentals/999/pickup` | Không tồn tại | 404 | `Rental not found` |
+
+Đọc lại MySQL bằng `SELECT id, status FROM rentals WHERE id IN (1,2,3,12,13) ORDER BY id`. Kết quả lần lượt là `1 PICKED_UP`, `2 RESERVED`, `3 PICKED_UP`, `12 CANCELLED`, `13 RETURNED`.
+
+### Kiểm tra giao diện và hồi quy
+
+- Chạy `npm run build` thành công. Kiểm thử bản React đã build bằng jsdom, gọi API thật qua Vite trên cổng 5173. Chọn ngày 22/12, trạng thái Đang thuê và loại Ống kính, bảng hiển thị #6 và #7. Đổi sang Đã đặt và Máy ảnh, bảng còn #1. Nút nhận của #2 bị vô hiệu hóa khi xem toàn bộ danh sách.
+- Nhấn **Nhận máy** cho #1, thấy “Đã nhận máy cho đơn #1.” và “Không có đơn phù hợp.” vì cả ba bộ lọc vẫn được giữ. Nhấn **Xóa bộ lọc** rồi khởi tạo lại React, #1 hiện “Đang thuê”. Chưa kiểm tra bố cục và Console trên trình duyệt thật.
+- Chạy `POST /api/rentals` với `{"deviceId":2,"customerName":"LensHub Test","startDate":"2026-12-21","endDate":"2026-12-21"}`. HTTP 201 tạo #21, tiền thuê 350.000đ. Gửi lại cùng dữ liệu nhận 409. Hai yêu cầu nhận #21 đồng thời cho một HTTP 200 và một HTTP 409. MySQL lưu #21 là `PICKED_UP`.
+- Chạy `.\gradlew.bat test` trong backend. Báo cáo `RentalServiceTest` ghi 11 ca, 0 bỏ qua, 0 thất bại, 0 lỗi. Các ca bao gồm nhận vào ngày cuối kỳ và từ chối sau hạn.
 
 ---
 
