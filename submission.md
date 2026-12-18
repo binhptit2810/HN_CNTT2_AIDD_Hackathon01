@@ -1,11 +1,11 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 02
-- **Họ và tên:**
-- **Lớp:**
-- **Link repository GitHub:**
-- **Hệ điều hành:** (Windows / macOS)
-- **Phiên bản Java, Node.js:**
+- **Họ và tên:** Đặng Thanh Bình
+- **Lớp:** CNTT2
+- **Link repository GitHub:** [binhptit2810/HN_CNTT2_AIDD_Hackathon01](https://github.com/binhptit2810/HN_CNTT2_AIDD_Hackathon01)
+- **Hệ điều hành:** Windows
+- **Phiên bản Java, Node.js:** Java 17.0.12, Node.js 22.18.0
 
 ---
 
@@ -209,8 +209,92 @@ Ba lỗi đều nằm trong `RentalService.extendRental()`. Số dòng dưới �
 
 ## 6. Git, phạm vi sửa và build (mục 4.5)
 
-Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
+Các lệnh Git dưới đây chạy tại thư mục gốc trên nhánh `main`, ở commit `8108fa3` trước khi điền thông tin cá nhân và chèn kết quả vào phiếu này. Commit bàn giao chỉ cập nhật `submission.md`.
+
+### Lịch sử commit
 
 ```text
-(Dán kết quả tại đây)
+git log --oneline
+8108fa3 test: document integrated rental workflows and browser checks
+caccf6f feat: settle rental returns and report late rates and revenue by return date
+c405c17 feat: extend rentals with tiered fees and persistent extension history
+30e22a8 feat: filter rentals by inclusive date and device category and validate pickup
+6d097e0 docs: link preparation files and review three rental extension defects
+fde7909 docs: plan LensHub implementation and acceptance checks
+f17ba13 docs: specify rental workflows, early returns and acceptance cases
+c1e8267 docs: define LensHub project rules for Antigravity
+52303ca chore: import original LensHub starter kit
+```
+
+### Phạm vi thay đổi
+
+```text
+git diff --stat 52303ca HEAD
+ .agents/rules/project-rules.md                     |  35 ++++
+ docs/implementation-plan.md                        |  80 ++++++++
+ docs/specification.md                              | 151 +++++++++++++++
+ .../com/lenshub/controller/RentalController.java   |  28 ++-
+ .../com/lenshub/controller/ReportController.java   |  25 +++
+ .../java/com/lenshub/dto/ExtendRentalRequest.java  |   3 +
+ .../main/java/com/lenshub/dto/RentalDetail.java    |  11 ++
+ .../java/com/lenshub/dto/ReturnRentalRequest.java  |  24 +++
+ .../main/java/com/lenshub/dto/ReturnReport.java    |   7 +
+ .../main/java/com/lenshub/model/ExtensionLog.java  |  52 ++++++
+ .../lenshub/repository/ExtensionLogRepository.java |   9 +
+ .../com/lenshub/repository/RentalRepository.java   |  20 ++
+ .../java/com/lenshub/service/RentalService.java    | 155 +++++++++++++--
+ .../com/lenshub/service/RentalExtensionTest.java   | 121 ++++++++++++
+ .../java/com/lenshub/service/RentalReturnTest.java | 127 +++++++++++++
+ .../com/lenshub/service/RentalServiceTest.java     | 100 ++++++++++
+ lenshub-rental/frontend/src/App.jsx                | 207 ++++++++++++++++-----
+ lenshub-rental/frontend/src/ExtensionDialog.jsx    | 109 +++++++++++
+ lenshub-rental/frontend/src/ReturnDialog.jsx       |  75 ++++++++
+ lenshub-rental/frontend/src/ReturnReport.jsx       |  55 ++++++
+ lenshub-rental/frontend/src/api/rentalsApi.js      |  36 +++-
+ lenshub-rental/frontend/src/styles.css             |  73 +++++++-
+ submission.md                                      | 186 +++++++++++++++---
+ 23 files changed, 1591 insertions(+), 98 deletions(-)
+```
+
+So với starter-kit, 23 tệp thay đổi thuộc tài liệu, phiếu nộp, mã backend, kiểm thử và giao diện cho các mục 4.1–4.3. Không có thay đổi ngoài phạm vi, các tệp `database/init.sql`, `sample-agent.diff` và Gradle Wrapper giữ nguyên nội dung của commit đầu.
+
+### Trạng thái kho mã
+
+```text
+git status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+```
+
+Kiểm tra `git ls-files` và danh sách đường dẫn trong lịch sử commit không thấy `.env`, `build/`, `.gradle/`, `bin/`, `node_modules/` hay `dist/`. Tệp cấu hình mẫu được lưu trong Git là `lenshub-rental/.env.example`.
+
+### Kiểm thử backend và build frontend
+
+Chạy `.\gradlew.bat --console=plain test --rerun-tasks` tại `lenshub-rental/backend` với Java 17.0.12 và Gradle Wrapper 8.10.2. Đọc kết quả từ các tệp XML trong `build/test-results/test/`.
+
+```text
+BUILD SUCCESSFUL in 5s
+4 actionable tasks: 4 executed
+com.lenshub.service.RentalExtensionTest 16 tests 0 failed 0 errors 0 skipped
+com.lenshub.service.RentalReturnTest 25 tests 0 failed 0 errors 0 skipped
+com.lenshub.service.RentalServiceTest 11 tests 0 failed 0 errors 0 skipped
+```
+
+Chạy `npm run build` tại `lenshub-rental/frontend` với Node.js 22.18.0 và npm 10.9.3.
+
+```text
+> lenshub-frontend@1.0.0 build
+> vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 35 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.42 kB │ gzip:  0.29 kB
+dist/assets/index-BPTY4LXJ.css    3.29 kB │ gzip:  1.18 kB
+dist/assets/index-CZV9rw59.js   156.17 kB │ gzip: 50.11 kB
+✓ built in 634ms
 ```
