@@ -11,11 +11,11 @@
 
 ## 1. Tài liệu chuẩn bị trước khi giao việc cho agent (mục 4.5)
 
-Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch trong repository (giảng viên chấm trực tiếp trên các tệp này). Ghi rõ tệp và mục chứa quyết định của bạn về trường hợp trả máy sớm (mục 4.3):
+- Quy ước dự án cho agent — [`.agents/rules/project-rules.md`](.agents/rules/project-rules.md)
+- Đặc tả nghiệp vụ — [`docs/specification.md`](docs/specification.md)
+- Kế hoạch triển khai và kiểm chứng — [`docs/implementation-plan.md`](docs/implementation-plan.md)
 
-```text
-(Ghi tại đây)
-```
+**Trả máy sớm (đề 4.3).** Mục 5.2 của [đặc tả](docs/specification.md#52-quyết-định-nghiệp-vụ-khi-trả-sớm) nêu quyết định, lý do và ca kiểm tra với đơn #3. Cửa hàng giữ nguyên tiền thuê và phí gia hạn, không tính phí trễ và quyết toán cọc theo phí hư hỏng thực tế.
 
 ---
 
@@ -63,11 +63,13 @@ Ghi các ca: trả trễ 1–2 ngày, trả trễ từ 3 ngày, phí trễ chạ
 
 ## 5. Phản biện mã agent – mục 4.4 (`sample-agent.diff`)
 
+Ba lỗi đều nằm trong `RentalService.extendRental()`. Số dòng dưới đây tính theo [bản vá mẫu](sample-agent.diff). Các ví dụ dùng [dữ liệu gốc](lenshub-rental/database/init.sql) với ngày hệ thống `2026-12-21`.
+
 | STT | Đoạn mã lỗi | Hậu quả khi chạy thật (ví dụ bằng dữ liệu mẫu) | Cách sửa đúng |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
+| 1 | **Dòng 294** · `rental.getExtensionCount() > MAX_EXTENSION_COUNT` | Đơn #9 đã gia hạn 2 lần. Khi đổi hạn từ 29/12 sang 30/12, điều kiện `2 > 2` sai nên mã vẫn cho gia hạn lần thứ ba và tăng bộ đếm lên 3. | Dùng `rental.getExtensionCount() >= MAX_EXTENSION_COUNT`. Khi đã đủ 2 lần, trả HTTP 409 trước khi cập nhật đơn hoặc ghi lịch sử. |
+| 2 | **Dòng 299** · `other.getStartDate().isBefore(newEndDate)` | Gia hạn đơn #7 từ 23/12 đến 24/12 trùng ngày bắt đầu đơn #8. Hai ngày bằng nhau nên `isBefore` trả về `false`. Mã cho cả hai đơn giữ cùng ống kính Sigma 35mm Art ngày 24/12. | Dùng `!other.getStartDate().isAfter(newEndDate) && other.getEndDate().isAfter(oldEndDate)` để xét cả ngày cuối của khoảng gia hạn. Trường hợp này phải trả HTTP 409. |
+| 3 | **Dòng 307** · `Math.round(dailyRate * 0.8 * addedDays)` | Gia hạn đơn #1 từ 23/12 đến 28/12 thêm 5 ngày với giá 300.000đ/ngày. Mã giảm 20% cho cả 5 ngày, chỉ thu 1.200.000đ, thiếu 180.000đ. | Giữ nguyên nhánh 1–3 ngày. Với 4–7 ngày, tính `Math.round(3.0 * dailyRate + (addedDays - 3) * dailyRate * 0.8)`. Phí đúng là 3 × 300.000đ + 2 × 240.000đ = **1.380.000đ**. |
 
 ---
 
